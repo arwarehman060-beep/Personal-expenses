@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Personal Expense Tracker</title>
+<meta name="claude:search" content="A personal expense tracker web app. Add income and expenses, search, edit and delete entries, set a monthly budget with alerts, and see monthly reports and category-wise spending. Clean teal layout with light and dark modes. Similar to a budget or money manager app.">
+<style>
+:root{--bg:#eaf0f1;--card:#fff;--ink:#12292b;--mute:#5d7274;--line:#d3dedf;--brand:#0f4c4f;--brandtxt:#fff;--out:#c8453b;--in:#2a8a5a;--warn:#e0a21b;--r:14px}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1819;--card:#16272a;--ink:#e6f0f0;--mute:#93a9ab;--line:#26393c;--brand:#58b8b0;--brandtxt:#0b1a1b;--out:#ef7468;--in:#59c48c;--warn:#f0b83a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+.app{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
+nav{background:var(--brand);color:var(--brandtxt);padding:20px 12px;position:sticky;top:0;height:100vh;overflow:auto}
+nav h1{font-size:17px;margin:0 8px 4px;line-height:1.25}
+nav p{margin:0 8px 16px;font-size:13px;opacity:.85}
+nav button{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:10px 12px;border-radius:10px;cursor:pointer;opacity:.8}
+nav button.on{background:rgba(255,255,255,.18);opacity:1;font-weight:600}
+nav button:hover{opacity:1}
+main{padding:24px;max-width:960px;width:100%}
+h2{margin:0 0 16px;font-size:24px}
+h3{margin:0 0 10px;font-size:17px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.stat small{color:var(--mute)}
+.stat b{display:block;font-size:22px;margin-top:2px}
+.in{color:var(--in)}.out{color:var(--out)}
+label{display:block;font-size:14px;color:var(--mute);margin-bottom:10px}
+input,select{width:100%;padding:10px;margin-top:4px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px}
+.btn{background:var(--brand);color:var(--brandtxt);border:0;border-radius:10px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+.btn.ghost{background:none;color:var(--ink);border:1px solid var(--line)}
+.btn.sm{padding:4px 10px;font-size:13px}
+.msg{border-left:4px solid var(--in);background:var(--card);padding:10px 14px;border-radius:8px;margin-bottom:16px}
+.msg.bad{border-color:var(--out)}
+.msg p{margin:2px 0}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:600}
+td.d{white-space:normal;min-width:120px}
+.empty{color:var(--mute)}
+.bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin:6px 0 12px}
+.bar i{display:block;height:100%;background:var(--brand)}
+.bar i.over{background:var(--out)}
+.srch{display:grid;grid-template-columns:150px 1fr auto auto;gap:10px;align-items:end;margin-bottom:12px}
+.srch label{margin:0}
+@media (max-width:760px){
+.app{grid-template-columns:1fr}
+nav{position:sticky;top:0;height:auto;z-index:5;padding:10px 8px;display:flex;gap:4px;overflow-x:auto;padding-top:calc(10px + env(safe-area-inset-top,0px))}
+nav h1,nav p{display:none}
+nav button{width:auto;white-space:nowrap;padding:8px 12px}
+main{padding:16px 14px calc(24px + env(safe-area-inset-bottom,0px))}
+.srch{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+<div class="app"><nav id="nav"></nav><main id="view"></main></div>
+<script>
+const KEY='expense-tracker-web-v2';
+let D=load();
+function load(){const def={tx:[],user:{name:'Default User',currency:'Rs',budget:0}};try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.tx))return {tx:d.tx,user:Object.assign(def.user,d.user)}}catch(e){}return def}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}}
+const $=s=>document.querySelector(s),v=id=>$('#'+id).value.trim();
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>D.user.currency+' '+Number(n).toFixed(2);
+const p2=n=>String(n).padStart(2,'0');
+const todayStr=()=>{const d=new Date();return p2(d.getDate())+'-'+p2(d.getMonth()+1)+'-'+d.getFullYear()};
+const curMonth=()=>{const d=new Date();return p2(d.getMonth()+1)+'-'+d.getFullYear()};
+const leap=y=>y%400===0||(y%4===0&&y%100!==0);
+function validDate(s){const m=/^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(s);if(!m)return false;const d=+m[1],mo=+m[2],y=+m[3];if(y<1900||mo<1||mo>12||d<1)return false;const days=[31,leap(y)?29:28,31,30,31,30,31,31,30,31,30,31];return d<=days[mo-1]}
+function getMonth(s){const m=/^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(s);return p2(+m[2])+'-'+m[3]}
+function validMonth(s){const m=/^(\d{1,2})-(\d{4})$/.exec(s);return m&&+m[1]>=1&&+m[1]<=12&&+m[2]>=1900?p2(+m[1])+'-'+m[2]:null}
+const total=(type,mo)=>D.tx.filter(t=>t.type===type&&getMonth(t.date)===mo).reduce((s,t)=>s+t.amount,0);
+const nextId=()=>D.tx.reduce((m,t)=>Math.max(m,t.id),0)+1;
+const INC=['Salary','Freelance','Investment','Gift','Other'],EXP=['Food','Transport','Education','Rent','Utilities','Shopping','Health','Entertainment'];
+
+function alertHtml(mo){if(!(D.user.budget>0))return '';const e=total('Expense',mo);
+return `<p>Monthly expenses (${mo}): <b>${fmt(e)}</b></p>`+(e>=D.user.budget?`<p class="out"><b>Budget alert:</b> your monthly budget has been reached or exceeded.</p>`:`<p>Remaining budget: <b>${fmt(D.user.budget-e)}</b></p>`)}
+
+let MODS=[['profile','User profile'],['income','Add income'],['expense','Add expense'],['tx','Transactions'],['cats','Categories'],['budget','Set budget'],['report','Monthly report'],['summary','Summary and alerts'],['catsum','Category summary']];
+let cur='profile',msg='',bad=false,T={mode:'all',q:''},editId=null,reportMonth=curMonth();
+function say(m,b){msg=m;bad=!!b}
+function txForm(type,t){const c=type==='Income'?INC:EXP;return `<div class="form">
+<label>Amount<input id="f-amt" type="number" min="0" step="0.01" inputmode="decimal" value="${t?t.amount:''}"></label>
+<label>Category<input id="f-cat" list="cl-${type}" value="${t?esc(t.category):''}" placeholder="Pick or type your own"><datalist id="cl-${type}">${c.map(x=>`<option value="${x}">`).join('')}</datalist></label>
+<label>Date (DD-MM-YYYY)<input id="f-date" value="${t?t.date:todayStr()}" inputmode="numeric"></label>
+<label>Description<input id="f-desc" value="${t?esc(t.description):''}"></label></div>`}
+function readTx(){const amt=parseFloat(v('f-amt')),cat=v('f-cat'),date=v('f-date'),desc=v('f-desc');
+if(!(amt>0)){say('Enter a positive amount.',1);return null}
+if(!cat){say('Enter a category.',1);return null}
+if(!validDate(date)){say('Invalid date. Use DD-MM-YYYY, for example 05-03-2026.',1);return null}
+return {amount:amt,category:cat,date,description:desc}}
+function rows(list){if(!list.length)return '<p class="empty">No matching records.</p>';
+return `<div class="tw"><table><tr><th>ID</th><th>Type</th><th>Amount</th><th>Category</th><th>Date</th><th>Description</th><th></th></tr>${list.map(t=>`<tr><td>${t.id}</td><td class="${t.type==='Income'?'in':'out'}">${t.type}</td><td>${fmt(t.amount)}</td><td>${esc(t.category)}</td><td>${t.date}</td><td class="d">${esc(t.description)}</td><td><button class="btn ghost sm" data-act="edit" data-id="${t.id}">Edit</button> <button class="btn ghost sm" data-act="del" data-id="${t.id}">Delete</button></td></tr>`).join('')}</table></div>`}
+
+const V={
+profile(){return `<h2>User profile</h2><div class="card"><div class="form"><label>Your name<input id="p-name" value="${esc(D.user.name)}"></label><label>Currency (Rs, $, EUR)<input id="p-cur" value="${esc(D.user.currency)}" maxlength="5"></label></div><button class="btn" data-act="profile">Save profile</button></div>`},
+income(){return `<h2>Add income</h2><div class="card">${txForm('Income')}<button class="btn" data-act="add" data-type="Income">Save income</button></div>`},
+expense(){return `<h2>Add expense</h2><div class="card">${txForm('Expense')}<button class="btn" data-act="add" data-type="Expense">Save expense</button></div>`},
+tx(){let list=[...D.tx];const q=T.q.trim().toLowerCase();
+if(T.mode==='id'&&q)list=list.filter(t=>String(t.id)===q);
+if(T.mode==='cat'&&q)list=list.filter(t=>t.category.toLowerCase()===q);
+const e=editId&&D.tx.find(t=>t.id===editId);
+return `<h2>Transactions</h2>${e?`<div class="card"><h3>Edit transaction ${e.id} (${e.type})</h3>${txForm(e.type,e)}<button class="btn" data-act="saveedit">Save changes</button> <button class="btn ghost" data-act="canceledit">Cancel</button></div>`:''}
+<div class="card"><div class="srch"><label>Search by<select id="s-mode"><option value="all" ${T.mode==='all'?'selected':''}>Show all</option><option value="id" ${T.mode==='id'?'selected':''}>ID</option><option value="cat" ${T.mode==='cat'?'selected':''}>Category</option></select></label><label>Search text<input id="s-q" value="${esc(T.q)}"></label><button class="btn" data-act="search">Search</button><button class="btn ghost" data-act="clear">Clear</button></div>${D.tx.length?rows(list):'<p class="empty">No transactions yet. Add income or an expense to begin.</p>'}</div>`},
+cats(){return `<h2>Categories</h2><div class="card"><h3>Income</h3><p>${INC.join(', ')}</p><h3>Expense</h3><p>${EXP.join(', ')}</p><p class="empty">These are suggestions. You can type any custom category when adding an entry.</p></div>`},
+budget(){return `<h2>Set monthly budget</h2><div class="card"><p>Current budget: <b>${D.user.budget>0?fmt(D.user.budget):'not set'}</b></p><label>New monthly budget (0 turns it off)<input id="b-amt" type="number" min="0" step="0.01" inputmode="decimal" value="${D.user.budget||''}"></label><button class="btn" data-act="budget">Save budget</button></div>`},
+report(){const mo=validMonth(reportMonth);let out='';
+if(!mo)out='<p class="out">Invalid month. Use MM-YYYY, for example 03-2026.</p>';
+else{const i=total('Income',mo),e=total('Expense',mo);out=`<div class="grid"><div class="stat"><small>Total income</small><b class="in">${fmt(i)}</b></div><div class="stat"><small>Total expenses</small><b class="out">${fmt(e)}</b></div><div class="stat"><small>Net balance</small><b>${fmt(i-e)}</b></div></div>`;
+if(D.user.budget>0){const pc=e/D.user.budget*100;out+=`<div class="card"><p>Budget: ${fmt(D.user.budget)}. Used: <b>${pc.toFixed(2)}%</b></p><div class="bar"><i class="${pc>=100?'over':''}" style="width:${Math.min(100,pc)}%"></i></div>${alertHtml(mo)}</div>`}else out+='<p class="empty">No budget has been set.</p>'}
+return `<h2>Monthly report</h2><div class="card"><div class="srch" style="grid-template-columns:1fr auto"><label>Month (MM-YYYY)<input id="r-m" value="${esc(reportMonth)}" inputmode="numeric"></label><button class="btn" data-act="report">Show report</button></div></div>${out}`},
+summary(){const mo=curMonth(),i=total('Income',mo),e=total('Expense',mo);
+return `<h2>Summary and alerts</h2><p class="empty">Current month: ${mo}</p><div class="grid"><div class="stat"><small>Income</small><b class="in">${fmt(i)}</b></div><div class="stat"><small>Expenses</small><b class="out">${fmt(e)}</b></div><div class="stat"><small>Remaining balance</small><b>${fmt(i-e)}</b></div></div><div class="card"><h3>Budget</h3>${D.user.budget>0?alertHtml(mo):'<p class="empty">No budget set. Use Set budget to get alerts.</p>'}</div>`},
+catsum(){const o={};D.tx.filter(t=>t.type==='Expense').forEach(t=>o[t.category]=(o[t.category]||0)+t.amount);const e=Object.entries(o).sort((a,b)=>b[1]-a[1]),tot=e.reduce((s,x)=>s+x[1],0);
+return `<h2>Category-wise expenses</h2><div class="card">${e.length?e.map(([c,a])=>`<div style="display:flex;justify-content:space-between"><span>${esc(c)}</span><b>${fmt(a)}</b></div><div class="bar"><i style="width:${a/tot*100}%"></i></div>`).join(''):'<p class="empty">No expenses recorded.</p>'}</div>`}
+};
+function render(){
+$('#nav').innerHTML=`<h1>Expense Tracker</h1><p>${esc(D.user.name)}${D.user.budget>0?' · Budget '+fmt(D.user.budget):''}</p>`+MODS.map(([k,n])=>`<button class="${k===cur?'on':''}" data-nav="${k}">${n}</button>`).join('');
+$('#view').innerHTML=(msg?`<div class="msg ${bad?'bad':''}">${msg}</div>`:'')+V[cur]();msg='';
+}
+document.addEventListener('click',e=>{
+const n=e.target.closest('[data-nav]');if(n){cur=n.dataset.nav;editId=null;msg='';render();window.scrollTo(0,0);return}
+const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,id=+b.dataset.id;
+if(a==='profile'){D.user.name=v('p-name')||'Default User';D.user.currency=v('p-cur')||D.user.currency;save();say('Profile updated.')}
+else if(a==='add'){const r=readTx();if(r){r.id=nextId();r.type=b.dataset.type;D.tx.push(r);save();say(`<p>${r.type} added (ID ${r.id}).</p>`+(r.type==='Expense'?alertHtml(getMonth(r.date)):''));cur=r.type==='Income'?'income':'expense'}}
+else if(a==='edit'){editId=id}
+else if(a==='canceledit'){editId=null}
+else if(a==='saveedit'){const r=readTx();if(r){Object.assign(D.tx.find(t=>t.id===editId),r);save();editId=null;say('Record updated.')}}
+else if(a==='del'){if(confirm('Delete transaction '+id+'?')){D.tx=D.tx.filter(t=>t.id!==id);save();say('Transaction deleted.')}}
+else if(a==='search'){T.mode=v('s-mode');T.q=v('s-q')}
+else if(a==='clear'){T={mode:'all',q:''}}
+else if(a==='budget'){const x=parseFloat(v('b-amt'));if(isNaN(x)||x<0)say('Enter 0 or a positive amount.',1);else{D.user.budget=x;save();say('Budget saved.')}}
+else if(a==='report'){reportMonth=v('r-m')}
+render();
+});
+render();
+</script>
+</body>
+</html>
